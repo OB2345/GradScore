@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GradScore — Free Student CV & LinkedIn Reviewer</title>
+  <meta name="description" content="100% free, browser-based student CV & LinkedIn reviewer. Upload PDF, DOCX, or TXT locally for an instant /100 score, metrics check, keyword heatmap, and ATS rewrite." />
+  <meta property="og:title" content="GradScore — Free Student CV & LinkedIn Reviewer" />
+  <meta property="og:description" content="Instant /100 student-first feedback, keyword heatmap, and formatted PDF/Word exports. Runs 100% locally in your browser — zero uploads, zero paywalls." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Client-side Document Parsers: pdf.js & mammoth.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- Client-side Word (.docx) Generator -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .gauge-circle {
+      transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    .bar-fill {
+      transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .dropzone-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+      transform: scale(1.01);
+    }
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in-up {
+      animation: fadeInUp 0.35s ease forwards;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 6px;
+    }
+    /* Styled paper frame for original DOCX & TXT previews */
+    .paper-frame {
+      background: #ffffff;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      border: 1px solid #e2e8f0;
+      border-radius: 0.75rem;
+      padding: 1.5rem 1.75rem;
+      color: #0f172a;
+      font-size: 0.8125rem;
+      line-height: 1.55;
+    }
+    .paper-frame h1 { font-size: 1.25rem; font-weight: 800; margin: 0 0 0.35rem; color: #0f172a; }
+    .paper-frame h2 { font-size: 0.95rem; font-weight: 700; margin: 0.95rem 0 0.3rem; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.15rem; color: #1e293b; }
+    .paper-frame h3 { font-size: 0.875rem; font-weight: 700; margin: 0.6rem 0 0.2rem; color: #334155; }
+    .paper-frame p { margin: 0.25rem 0; }
+    .paper-frame ul, .paper-frame ol { margin: 0.25rem 0 0.45rem 1.25rem; padding: 0; }
+    .paper-frame ul { list-style: disc; }
+    .paper-frame ol { list-style: decimal; }
+    .paper-frame li { margin: 0.15rem 0; }
+    .paper-frame table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.75rem; }
+    .paper-frame th, .paper-frame td { border: 1px solid #cbd5e1; padding: 0.35rem 0.5rem; text-align: left; }
+    .paper-frame strong { font-weight: 700; }
+    .paper-frame em { font-style: italic; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0">
+    <div class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium bg-slate-900 text-white border border-slate-700">
+      <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toastMsg">Done!</span>
+    </div>
+  </div>
+
+  <!-- Shareable Before/After Score Card Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-fade-in-up">
+      <div class="bg-gradient-to-br from-indigo-600 via-violet-600 to-indigo-700 p-6 text-white text-center relative">
+        <button type="button" onclick="closeShareModal()" aria-label="Close modal"
+          class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-indigo-100">GradScore Improvement Card</p>
+        <h3 class="text-xl font-extrabold mt-1">Levelled Up My Student <span id="shareDocLabel">CV</span></h3>
+        <div class="mt-5 flex items-center justify-center gap-4">
+          <div class="bg-white/15 rounded-2xl px-4 py-3 min-w-[90px]">
+            <p class="text-[10px] font-semibold uppercase text-indigo-100">Before</p>
+            <p id="shareBeforeScore" class="text-3xl font-extrabold leading-tight">64</p>
+            <p class="text-[10px] text-indigo-200">/ 100</p>
+          </div>
+          <svg class="w-6 h-6 text-emerald-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+          <div class="bg-white text-slate-900 rounded-2xl px-4 py-3 min-w-[90px] shadow-md">
+            <p class="text-[10px] font-semibold uppercase text-indigo-600">After</p>
+            <p id="shareAfterScore" class="text-3xl font-extrabold leading-tight text-emerald-600">86</p>
+            <p class="text-[10px] text-slate-500">/ 100</p>
+          </div>
+        </div>
+        <div class="mt-3 inline-flex items-center px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-xs font-bold text-emerald-100">
+          <span id="shareDeltaLabel">+22 points improvement</span>
+        </div>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-500 text-center">Share your progress on LinkedIn, Discord, or with uni friends:</p>
+        <pre id="shareSummaryText" class="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 whitespace-pre-wrap font-sans leading-relaxed"></pre>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" onclick="copyShareSummary()"
+            class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm">
+            Copy Summary
+          </button>
+          <button type="button" onclick="closeShareModal()"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-sm shadow-indigo-200 shrink-0">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg font-extrabold tracking-tight text-slate-900">GradScore</h1>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">100% Free</span>
+            </div>
+            <p class="text-[11px] text-slate-500">100% local in your browser &bull; your <span class="docTermLabel">CV</span> never leaves your device</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls: Mode Switcher + UK/US Toggle -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- UK / US Region Toggle -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70" role="group" aria-label="Region Mode">
+          <button id="btnRegionUK" type="button" onclick="setRegion('uk')"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white text-indigo-700 shadow-sm">
+            🇬🇧 UK
+          </button>
+          <button id="btnRegionUS" type="button" onclick="setRegion('us')"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900">
+            🇺🇸 US
+          </button>
+        </div>
+
+        <!-- Mode Switcher Tabs -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70" role="tablist" aria-label="Reviewer Mode">
+          <button id="tabCV" role="tab" aria-selected="true" onclick="switchMode('cv')"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span class="docTermLabel">CV</span> Reviewer
+          </button>
+          <button id="tabLinkedIn" role="tab" aria-selected="false" onclick="switchMode('linkedin')"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+            </svg>
+            LinkedIn Reviewer
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Document Upload & Role Presets -->
+      <section class="lg:col-span-5 space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <!-- Card Header -->
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <h2 id="uploadCardTitle" class="text-base font-bold text-slate-900">Upload Your <span class="docTermLabel">CV</span> Document</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Supports <strong>.PDF</strong>, <strong>.DOCX</strong>, and <strong>.TXT</strong> &mdash; instant score /100</p>
+            </div>
+            <button type="button" onclick="togglePasteInput()"
+              class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg border border-indigo-200/70 transition-colors shrink-0">
+              Paste text
+            </button>
+          </div>
+
+          <div class="p-5 space-y-4">
+            <!-- UK / US Convention Reminder -->
+            <div id="regionBanner" class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70 text-[11px] text-indigo-900 leading-relaxed">
+              <span class="text-sm leading-none mt-0.5">🇬🇧</span>
+              <span><strong>UK Mode active:</strong> Checking UK spelling (<em>organise, analyse, programme</em>), A-Levels / First / 2:1, and reminding you <strong>not</strong> to include a photo, age, or full street address.</span>
+            </div>
+
+            <!-- LinkedIn Export Tip Banner -->
+            <div id="linkedinTip" class="hidden flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-200/80 text-xs text-sky-900 leading-relaxed">
+              <svg class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span><strong>How to get your LinkedIn PDF:</strong> Open your LinkedIn profile &rarr; <strong>More</strong> &rarr; <strong>Save to PDF</strong>, then drop it here.</span>
+            </div>
+
+            <!-- Direct Paste Text Option (collapsible) -->
+            <div id="pasteTextBox" class="hidden space-y-2 p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/40">
+              <label for="pasteTextarea" class="block text-xs font-bold text-slate-800">Paste your <span class="docTermLabel">CV</span> or LinkedIn text</label>
+              <textarea id="pasteTextarea" rows="6" placeholder="Paste your full CV or LinkedIn profile text here..."
+                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 resize-y custom-scroll"></textarea>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="analyzePastedText()"
+                  class="flex-1 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+                  Score Pasted Text
+                </button>
+                <button type="button" onclick="togglePasteInput()"
+                  class="px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition-colors">
+                  Cancel
+                </button>
+              </div>
+            </div>
+
+            <!-- Drag-and-Drop File Upload Zone -->
+            <div id="dropzone"
+              onclick="document.getElementById('fileInput').click()"
+              class="relative border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all duration-200 hover:border-indigo-400 hover:bg-indigo-50/40 bg-slate-50/60">
+              <input id="fileInput" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" class="hidden" onchange="handleFileSelect(event)" />
+
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-3 shadow-inner">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              </div>
+
+              <p class="text-sm font-bold text-slate-800">Drag &amp; drop your document here</p>
+              <p class="text-xs text-slate-500 mt-1">or <span class="text-indigo-600 font-semibold underline underline-offset-2">browse files</span> from your device</p>
+              <div class="mt-3.5 flex items-center justify-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">PDF</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200">DOCX</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">TXT</span>
+              </div>
+            </div>
+
+            <!-- Parsing Spinner State -->
+            <div id="parsingState" class="hidden p-5 rounded-2xl border border-indigo-200 bg-indigo-50/70 flex items-center justify-center gap-3">
+              <svg class="w-5 h-5 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              <span id="parsingLabel" class="text-xs font-semibold text-indigo-900">Reading your document locally...</span>
+            </div>
+
+            <!-- Error Alert State -->
+            <div id="errorAlert" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
+              <svg class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div class="space-y-1">
+                <p id="errorTitle" class="font-bold">Could not read file</p>
+                <p id="errorDetail" class="text-rose-700 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- Uploaded File Badge -->
+            <div id="fileBadge" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div id="fileTypeIcon" class="w-10 h-10 rounded-xl bg-white border border-emerald-200 flex items-center justify-center text-[10px] font-extrabold uppercase text-emerald-700 shrink-0 shadow-sm">
+                    PDF
+                  </div>
+                  <div class="min-w-0">
+                    <p id="badgeFileName" class="text-sm font-bold text-slate-900 truncate">student-cv.pdf</p>
+                    <p id="badgeMeta" class="text-xs text-slate-600 mt-0.5">142 KB &bull; 485 words &bull; ~1 page</p>
+                  </div>
+                </div>
+                <button onclick="removeFile()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-colors shrink-0">
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <!-- Sample Profile Links -->
+            <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
+              <span>No file handy?</span>
+              <button type="button" onclick="loadSample('cv')" class="font-semibold text-indigo-600 hover:text-indigo-700 underline underline-offset-2">Try sample <span class="docTermLabel">CV</span></button>
+              <span>&bull;</span>
+              <button type="button" onclick="loadSample('linkedin')" class="font-semibold text-indigo-600 hover:text-indigo-700 underline underline-offset-2">Try sample LinkedIn</button>
+            </div>
+
+            <!-- Role Presets + Target Job Description Panel -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
+              <button type="button" onclick="toggleJobDesc()"
+                class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/70 transition-colors">
+                <span class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                  Role Presets &amp; Job Description <span class="font-normal text-slate-400">(Heatmap)</span>
+                </span>
+                <svg id="jobDescChevron" class="w-4 h-4 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div id="jobDescBody" class="px-3.5 pb-3.5 pt-2 border-t border-slate-200/70 space-y-3">
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-600 mb-1.5">Quick Role Presets:</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="applyRolePreset('cyber')" id="preset-cyber" class="preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors">Cyber Security / SOC</button>
+                    <button type="button" onclick="applyRolePreset('swe')" id="preset-swe" class="preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors">Software Engineering</button>
+                    <button type="button" onclick="applyRolePreset('data')" id="preset-data" class="preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors">Data Analytics</button>
+                    <button type="button" onclick="applyRolePreset('finance')" id="preset-finance" class="preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors">Finance &amp; Consulting</button>
+                    <button type="button" onclick="applyRolePreset('marketing')" id="preset-marketing" class="preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors">Marketing</button>
+                  </div>
+                </div>
+                <textarea id="jobDescInput" rows="3"
+                  placeholder="Or paste a specific job description here to compare keywords..."
+                  class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all resize-y"></textarea>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="reanalyzeIfReady()"
+                    class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors">
+                    Match Keywords &amp; Re-score
+                  </button>
+                  <button type="button" onclick="clearRolePreset()"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition-colors">
+                    Clear
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Prominent 100% Browser-Based Privacy Badge -->
+            <div class="flex items-start gap-2.5 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900 leading-snug">
+              <svg class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+              <span><strong>100% local in your browser</strong> &mdash; your <span class="docTermLabel">CV</span> never leaves your device. No servers, no accounts, no paywalls.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Interactive Results Dashboard -->
+      <section class="lg:col-span-7 space-y-5">
+
+        <!-- Empty State -->
+        <div id="emptyState" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 sm:p-12 text-center">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-4">
+            <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">Upload a document to get your /100 score</h3>
+          <p class="text-sm text-slate-500 max-w-md mx-auto mt-1.5 leading-relaxed">
+            Drop your <span class="docTermLabel">CV</span> or LinkedIn PDF on the left for a student-first score, keyword heatmap, ATS diagnostics, interactive Fix-It prompts, and formatted PDF/Word export.
+          </p>
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">Impact &amp; Verbs (30)</span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">Structure &amp; ATS (20)</span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">Projects &amp; Societies (20)</span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">Skills &amp; Keywords (15)</span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">Clarity &amp; Links (15)</span>
+          </div>
+        </div>
+
+        <!-- Results Container -->
+        <div id="resultsPanel" class="hidden space-y-5">
+
+          <!-- Before/After Score Delta Banner -->
+          <div id="topDeltaBanner" class="hidden rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-fade-in-up">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-extrabold text-sm">↑</div>
+              <div>
+                <p class="text-xs font-semibold text-emerald-100 uppercase tracking-wider">Before / After Score Delta</p>
+                <p id="topDeltaText" class="text-base font-extrabold">64/100 → 82/100 (+18 pts)</p>
+              </div>
+            </div>
+            <button type="button" onclick="openShareModal()"
+              class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-emerald-700 hover:bg-emerald-50 transition-colors shadow-sm">
+              Share Score Card
+            </button>
+          </div>
+
+          <!-- Score Ring Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <div class="flex flex-col sm:flex-row items-center gap-6">
+              <!-- Circular SVG Gauge -->
+              <div class="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                <svg class="w-36 h-36" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="52" fill="none" stroke="#e2e8f0" stroke-width="10" />
+                  <circle id="gaugeProgress" class="gauge-circle" cx="60" cy="60" r="52" fill="none"
+                    stroke="#4f46e5" stroke-width="10" stroke-linecap="round"
+                    stroke-dasharray="326.73" stroke-dashoffset="326.73" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span id="scoreNumber" class="text-4xl font-extrabold tracking-tight text-slate-900 leading-none">0</span>
+                  <span class="text-xs font-semibold text-slate-400 mt-1">/ 100</span>
+                </div>
+              </div>
+
+              <!-- Summary & Actions -->
+              <div class="flex-1 text-center sm:text-left">
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2">
+                  <span id="tierBadge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border bg-indigo-50 text-indigo-700 border-indigo-200">Strong Foundation</span>
+                  <span id="modeBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">CV Review</span>
+                </div>
+                <h2 id="scoreHeadline" class="text-lg font-bold text-slate-900">Solid start — a few tweaks will push you into Placement Ready.</h2>
+                <p id="scoreSubtext" class="text-sm text-slate-500 mt-1 leading-relaxed"></p>
+
+                <div class="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <button onclick="copyReport()"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">
+                    Copy Full Report
+                  </button>
+                  <button onclick="openShareModal()"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors">
+                    Share Score Card
+                  </button>
+                  <span id="statsChip" class="text-xs font-medium text-slate-500 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Expandable Category Breakdown Cards -->
+            <div class="mt-6 pt-5 border-t border-slate-100 space-y-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Category Breakdown <span class="font-normal normal-case">(click any category to inspect details)</span></h3>
+              <div id="categoryCards" class="space-y-2.5"></div>
+            </div>
+          </div>
+
+          <!-- Keyword Heatmap Card -->
+          <div id="keywordPanel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                  </svg>
+                  Keyword Heatmap
+                </h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">Click any missing keyword for a one-click suggestion on where to add it.</p>
+              </div>
+              <span id="keywordMatchPct" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">0% match</span>
+            </div>
+            <div class="space-y-3">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">Matched Keywords</p>
+                <div id="matchedKeywordsList" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-600 mb-1.5">Missing Keywords (click for placement tip)</p>
+                <div id="missingKeywordsList" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div id="keywordSuggestionBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed"></div>
+            </div>
+          </div>
+
+          <!-- Dedicated ATS & Readability Diagnostics Card -->
+          <div id="atsPanel" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                  </span>
+                  ATS &amp; Readability Diagnostics
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Checks bullet length, verb repetition, tense consistency, length, and UK/US spelling.</p>
+              </div>
+            </div>
+            <div id="atsDiagnosticsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
+          </div>
+
+          <!-- Metrics & Quantified Impact + Interactive Fix-It Prompts -->
+          <div id="metricsPanel" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+                    </svg>
+                  </span>
+                  Metrics &amp; Quantified Impact
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Ignores phone numbers, emails, postcodes, page numbers, and dates/years.</p>
+              </div>
+              <span id="impactDensityBadge" class="text-xs font-bold px-2.5 py-1 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">Strong</span>
+            </div>
+
+            <!-- KPI Summary Row -->
+            <div class="grid grid-cols-3 gap-2.5 sm:gap-3 mb-5">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                <p id="kpiTotalMetrics" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-none">0</p>
+                <p class="text-[11px] font-medium text-slate-500 mt-1">Metrics Found</p>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                <p class="text-xl sm:text-2xl font-extrabold text-indigo-600 leading-none">5+</p>
+                <p class="text-[11px] font-medium text-slate-500 mt-1">Student Benchmark</p>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                <p id="kpiDensityText" class="text-sm sm:text-base font-extrabold text-emerald-700 leading-tight">Strong</p>
+                <p class="text-[11px] font-medium text-slate-500 mt-1">Impact Density</p>
+              </div>
+            </div>
+
+            <!-- Detected Metric Snippets -->
+            <div class="mb-5">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Detected Metric Snippets</p>
+              <div id="detectedMetricsList" class="space-y-2"></div>
+            </div>
+
+            <!-- Unquantified Bullets with Interactive Fix-It Prompts -->
+            <div class="pt-4 border-t border-slate-100">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700 mb-2.5">Unquantified Bullets &mdash; Interactive &ldquo;Add Metric&rdquo; Fix-It Prompts</p>
+              <div id="metricOpportunitiesList" class="space-y-2.5"></div>
+            </div>
+          </div>
+
+          <!-- Uploaded CV vs. Rewritten Draft Side-by-Side Viewer + Real Exports -->
+          <div id="comparePanel" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                  </span>
+                  Uploaded <span class="docTermLabel">CV</span> vs. Rewritten Draft
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Inspect your original document beside an editable, ATS-ready rewrite and export to PDF or Word.</p>
+              </div>
+              <div id="scoreDeltaBadge" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
+                <span id="scoreDeltaText">64 → 78 (+14 pts)</span>
+              </div>
+            </div>
+
+            <!-- Mobile View Switcher -->
+            <div class="flex lg:hidden bg-slate-100 p-1 rounded-xl border border-slate-200/70 mb-4" role="tablist">
+              <button type="button" id="mobileTabOriginal" onclick="switchCompareTab('original')"
+                class="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-sm transition-all">
+                Original Uploaded
+              </button>
+              <button type="button" id="mobileTabRewrite" onclick="switchCompareTab('rewrite')"
+                class="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 transition-all">
+                Rewritten Draft
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <!-- LEFT PANE: Original Uploaded Document -->
+              <div id="originalDocCol" class="flex flex-col border border-slate-200 rounded-xl overflow-hidden bg-slate-50/40">
+                <div class="px-3.5 py-2.5 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-xs font-bold text-slate-800 shrink-0">Original Document</span>
+                    <span id="origFormatBadge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200 truncate">Original</span>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" id="btnOrigFormat" onclick="setOriginalView('format')"
+                      class="px-2.5 py-1 rounded-md text-[10px] font-semibold bg-white text-indigo-700 shadow-sm border border-slate-200">
+                      Original Format
+                    </button>
+                    <button type="button" id="btnOrigHighlight" onclick="setOriginalView('highlighted')"
+                      class="px-2.5 py-1 rounded-md text-[10px] font-semibold text-slate-600 hover:bg-white/70 border border-transparent">
+                      Highlighted Text
+                    </button>
+                  </div>
+                </div>
+
+                <!-- PDF Zoom & Page Toolbar (shown when viewing PDF in Original Format) -->
+                <div id="pdfToolbar" class="hidden px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-[11px]">
+                  <span id="pdfPageInfo" class="font-semibold text-slate-600">1 page</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick="changePdfZoom(-0.2)" title="Zoom out"
+                      class="w-6 h-6 rounded-md bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center">&minus;</button>
+                    <span id="pdfZoomLabel" class="w-10 text-center font-semibold text-slate-700">100%</span>
+                    <button type="button" onclick="changePdfZoom(0.2)" title="Zoom in"
+                      class="w-6 h-6 rounded-md bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center">+</button>
+                    <button type="button" onclick="resetPdfZoom()"
+                      class="px-2 py-0.5 ml-1 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-slate-600">Fit</button>
+                  </div>
+                </div>
+
+                <!-- Legend for Highlighted Text View -->
+                <div id="originalLegend" class="hidden px-3.5 py-1.5 bg-white border-b border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-slate-500">
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Metric</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Weak phrase</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-400"></span> Needs metric</span>
+                </div>
+
+                <!-- Original Format View (PDF Canvases / DOCX HTML Paper / TXT Paper) -->
+                <div id="originalFormatView" class="p-3.5 max-h-[30rem] overflow-auto custom-scroll bg-slate-200/70 flex-1 space-y-3">
+                  <div id="pdfCanvasContainer" class="hidden flex flex-col items-center gap-3"></div>
+                  <div id="docxHtmlContainer" class="hidden paper-frame"></div>
+                  <pre id="txtPaperContainer" class="hidden paper-frame whitespace-pre-wrap font-sans text-xs"></pre>
+                </div>
+
+                <!-- Secondary Highlighted Text View -->
+                <div id="originalHighlightedView" class="hidden p-3.5 text-xs leading-relaxed text-slate-700 space-y-1.5 max-h-[30rem] overflow-y-auto custom-scroll bg-white flex-1"></div>
+              </div>
+
+              <!-- RIGHT PANE: Editable Rewritten Draft -->
+              <div id="rewriteDocCol" class="hidden lg:flex flex-col border border-indigo-200 rounded-xl overflow-hidden bg-indigo-50/20">
+                <div class="px-3.5 py-2.5 bg-indigo-50/80 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-indigo-900">Rewritten Draft</span>
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">ATS-Ready</span>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" id="btnRewHighlight" onclick="setRewriteView('highlighted')"
+                      class="px-2.5 py-1 rounded-md text-[10px] font-semibold bg-white text-indigo-700 shadow-sm border border-indigo-200">
+                      Highlights
+                    </button>
+                    <button type="button" id="btnRewEdit" onclick="setRewriteView('edit')"
+                      class="px-2.5 py-1 rounded-md text-[10px] font-semibold text-indigo-700/80 hover:bg-white/70 border border-transparent">
+                      Edit Draft
+                    </button>
+                  </div>
+                </div>
+                <div id="rewriteChangeLog" class="px-3.5 py-2 bg-white border-b border-indigo-100 flex flex-wrap gap-1.5"></div>
+                <!-- Legend for Highlighted Rewrite View -->
+                <div id="rewriteLegend" class="px-3.5 py-1.5 bg-slate-50/80 border-b border-indigo-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-slate-600">
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Changed / Improved</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Needs your input (add metric)</span>
+                </div>
+                <!-- Highlighted Diff View (default) -->
+                <div id="rewrittenHighlightedView"
+                  class="w-full flex-1 min-h-[22rem] max-h-96 p-3.5 text-xs leading-relaxed text-slate-800 bg-white overflow-y-auto custom-scroll space-y-1.5"></div>
+                <!-- Editable Textarea View -->
+                <textarea id="rewrittenTextarea"
+                  class="hidden w-full flex-1 min-h-[22rem] max-h-96 p-3.5 text-xs leading-relaxed text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/30 font-sans resize-y custom-scroll"
+                  placeholder="Your rewritten draft will appear here..."></textarea>
+                <!-- Action & Export Buttons -->
+                <div class="px-3.5 py-2.5 bg-slate-50 border-t border-indigo-100 flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="rescoreRewrite()"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm">
+                    Re-score My Rewrite
+                  </button>
+                  <button type="button" onclick="exportFormattedPDF()"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors">
+                    Download PDF
+                  </button>
+                  <button type="button" onclick="exportDocx()"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors">
+                    Download .docx
+                  </button>
+                  <button type="button" onclick="copyRewritten()"
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors">
+                    Copy .txt
+                  </button>
+                  <button type="button" onclick="downloadRewritten()"
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors">
+                    Download .txt
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Weak Phrase & Line-by-Line Suggestions -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-fade-in-up">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2 mb-1">
+              <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              Weak Phrase &amp; Filler Detector
+            </h3>
+            <p class="text-xs text-slate-500 mb-3">Replace passive filler with active verbs and measurable outcomes.</p>
+            <div id="weakPhraseContainer" class="space-y-2.5"></div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 bg-white mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-2 text-xs text-slate-500">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-2">
+        <span><strong>GradScore</strong> &mdash; 100% free student CV &amp; LinkedIn reviewer.</span>
+        <span>Client-side PDF, DOCX &amp; TXT parsing &bull; Formatted PDF &amp; Word export &bull; Zero server uploads.</span>
+      </div>
+      <p class="text-[11px] text-slate-400 text-center sm:text-left leading-relaxed border-t border-slate-100 pt-2">
+        <strong>Disclaimer:</strong> Scores and rewrite suggestions are heuristic, rule-based guidelines designed to help students polish drafts quickly—not an official ATS or recruiter verdict. Always review wording and verify any numbers you add yourself before applying.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================
+    // CONFIGURE PDF.JS WORKER
+    // =========================================================
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // =========================================================
+    // APPLICATION STATE
+    // =========================================================
+    let currentMode = 'cv';
+    let currentRegion = 'uk';
+    let currentExtractedText = '';
+    let lastReportText = '';
+    let currentPdfObjectUrl = null;
+    let currentPdfDoc = null;
+    let currentPdfZoom = 1.0;
+    let currentOriginalType = 'txt'; // 'pdf' | 'docx' | 'txt'
+    let initialScore = null;
+    let currentScore = 0;
+    let currentUnquantifiedLines = [];
+    let currentRewriteAnnotations = [];
+
+    const ROLE_PRESETS = {
+      cyber: 'Graduate Cyber Security Analyst / SOC Analyst — SIEM, Splunk, Wireshark, TCP/IP, network security, incident response, vulnerability assessment, Linux, Python, phishing analysis, OWASP, NIST, ISO 27001, log analysis, threat hunting, firewall',
+      swe: 'Graduate Software Engineer — Python, JavaScript, TypeScript, React, Node.js, SQL, Git, Docker, REST APIs, unit testing, CI/CD, agile, data structures, algorithms, cloud computing, AWS, debugging',
+      data: 'Graduate Data Analyst — SQL, Python, Pandas, Excel, Power BI, Tableau, data visualization, statistical analysis, A/B testing, dashboards, ETL, reporting, R, storytelling, problem solving',
+      finance: 'Graduate Finance & Consulting Analyst — Excel, financial modelling, valuation, budgeting, forecasting, stakeholder management, PowerPoint, data analysis, research, client presentations, commercial awareness, risk assessment',
+      marketing: 'Graduate Digital Marketing Executive — SEO, Google Analytics, social media, content creation, copywriting, email campaigns, Canva, Adobe Creative Cloud, CTR, conversion rate, paid ads, audience research'
+    };
+
+    const SAMPLE_CV = `MAYA PATEL
+Brighton, UK | 07700 900123 | maya.patel@university.ac.uk | linkedin.com/in/mayapatel | github.com/mayapatel
+
+PROFILE
+Final-year Computer Science student with hands-on experience building full-stack web apps, leading student tech society workshops, and collaborating in agile teams. Seeking a 2027 Graduate Software Engineer role.
+
+EDUCATION
+BSc (Hons) Computer Science — University of Sussex (2024 – 2027)
+Expected First-Class Honours (76% average). Relevant coursework: Algorithms, Databases, Software Engineering, Cloud Computing.
+
+EXPERIENCE & LEADERSHIP
+Software Engineering Intern — Coastline Digital Ltd (Jun 2026 – Sep 2026)
+• Built a customer analytics dashboard using React and Python Flask, reducing manual reporting time by 40% for 12 account managers.
+• Optimized SQL queries across 50,000+ records, cutting average page load times from 2.4s to 0.7s.
+• Collaborated with 4 engineers in agile sprints and delivered 18 pull requests with automated unit tests.
+
+Vice President — University Coding Society (Sep 2025 – Present)
+• Organised 6 beginner Python and Git workshops attended by 180+ students across 3 faculties.
+• Responsible for coordinating a 24-hour student hackathon with £1,500 in sponsor prizes and 65 participants.
+
+Student Ambassador — University Outreach Team (Oct 2024 – May 2025)
+• Helped with campus open days and answered questions from prospective students and parents.
+
+PROJECTS
+GradBudget — Personal Finance Web App (github.com/mayapatel/gradbudget)
+• Developed a responsive React and Node.js budgeting tracker used by 90+ students to manage weekly maintenance loans.
+• Developed JWT authentication and automated CSV bank-statement parsing with 95% accuracy.
+
+EcoRoute — Hackathon Winner (2026)
+• Designed and launched a low-carbon bus & cycling route finder in 24 hours, securing 1st place out of 16 teams.
+
+SKILLS
+Languages & Tools: Python, JavaScript, TypeScript, React, SQL, Git, Docker, HTML/CSS, REST APIs
+Soft Skills: Agile Teamwork, Public Speaking, Mentoring, Problem Solving`;
+
+    const SAMPLE_LINKEDIN = `HEADLINE
+Final-Year Computer Science Student @ Sussex | Python, React & SQL | Building practical web apps | Seeking 2027 Graduate Software Engineer Roles
+
+ABOUT
+I'm a final-year BSc Computer Science student who loves turning messy real-world problems into fast, clean web applications. Last summer I interned at Coastline Digital where I reduced reporting time by 40% using React and Python. Outside lectures, I serve as Vice President of our 180-member Coding Society, running beginner workshops and hackathons.
+
+Always keen to chat about graduate software engineering roles, open-source projects, or developer tooling. Reach out at maya.patel@university.ac.uk or explore github.com/mayapatel.
+
+EXPERIENCE
+Software Engineering Intern — Coastline Digital Ltd
+• Built an internal analytics dashboard with React and Flask, saving 12 managers ~6 hours per week.
+• Automated data validation scripts in Python and optimised SQL queries across 50,000+ rows.
+• Worked on sprint planning and code reviews with a 4-person engineering team.
+
+Vice President — University Coding Society
+• Led a committee of 5 students to organise 6 hands-on coding workshops and a £1,500 sponsored hackathon.
+• Mentored 30+ first-year students on Git, debugging, and interview prep.
+
+EDUCATION
+University of Sussex — BSc (Hons) Computer Science (2024 – 2027)
+On track for a First (76%). Coursework: Data Structures, Databases, Web Engineering, Machine Learning.
+
+SKILLS
+Python • JavaScript • React • SQL • Git • REST APIs • Agile • Mentoring • Public Speaking
+
+PROJECTS
+GradBudget: Open-source budgeting app built for UK university students (90+ active users).`;
+
+    const STRONG_VERBS = [
+      'built', 'developed', 'led', 'designed', 'automated', 'analyzed', 'analysed',
+      'created', 'launched', 'improved', 'reduced', 'increased', 'managed',
+      'collaborated', 'engineered', 'delivered', 'achieved', 'organized', 'organised',
+      'spearheaded', 'streamlined', 'implemented', 'researched', 'tested', 'secured',
+      'presented', 'mentored', 'trained', 'optimized', 'optimised', 'resolved',
+      'coordinated', 'authored', 'deployed', 'architected', 'facilitated', 'negotiated',
+      'published', 'won', 'raised', 'saved', 'accelerated', 'transformed', 'founded'
+    ];
+
+    const WEAK_PHRASES = [
+      { phrase: 'responsible for', suggestions: ['Led', 'Managed', 'Delivered', 'Coordinated'] },
+      { phrase: 'duties included', suggestions: ['Executed', 'Delivered', 'Managed', 'Operated'] },
+      { phrase: 'helped with', suggestions: ['Supported', 'Collaborated on', 'Facilitated'] },
+      { phrase: 'worked on', suggestions: ['Built', 'Developed', 'Engineered', 'Executed'] },
+      { phrase: 'assisted with', suggestions: ['Supported', 'Partnered on', 'Streamlined'] },
+      { phrase: 'tasked with', suggestions: ['Spearheaded', 'Delivered', 'Owned'] },
+      { phrase: 'hard working', suggestions: ['Replace cliché with a quantified achievement or grade'] },
+      { phrase: 'team player', suggestions: ['Show teamwork: e.g., "Collaborated in a 4-person agile team..."'] },
+      { phrase: 'passionate about', suggestions: ['Prove interest via a project, society role, or outcome'] },
+      { phrase: 'go-getter', suggestions: ['Replace with a concrete initiative you launched'] }
+    ];
+
+    const SPELLING_PAIRS = [
+      { uk: 'analyse', us: 'analyze' },
+      { uk: 'analysed', us: 'analyzed' },
+      { uk: 'organise', us: 'organize' },
+      { uk: 'organised', us: 'organized' },
+      { uk: 'colour', us: 'color' },
+      { uk: 'programme', us: 'program' },
+      { uk: 'optimise', us: 'optimize' },
+      { uk: 'optimised', us: 'optimized' },
+      { uk: 'prioritise', us: 'prioritize' },
+      { uk: 'specialise', us: 'specialize' },
+      { uk: 'behaviour', us: 'behavior' },
+      { uk: 'centre', us: 'center' }
+    ];
+
+    const STUDENT_SIGNALS = [
+      'project', 'github', 'portfolio', 'hackathon', 'society', 'club', 'volunteer',
+      'volunteering', 'captain', 'ambassador', 'lab', 'coursework', 'dissertation',
+      'placement', 'internship', 'freelance', 'committee', 'open-source', 'open source',
+      'award', 'prize', 'part-time', 'barista', 'retail', 'tutor'
+    ];
+
+    const COMMON_SKILLS = [
+      'python', 'java', 'javascript', 'typescript', 'react', 'node', 'sql', 'c++', 'c#',
+      'html', 'css', 'git', 'github', 'docker', 'aws', 'azure', 'excel', 'tableau',
+      'power bi', 'r', 'figma', 'canva', 'matlab', 'pandas', 'flask', 'django',
+      'agile', 'scrum', 'communication', 'leadership', 'teamwork', 'problem solving',
+      'public speaking', 'mentoring', 'data analysis', 'research', 'project management',
+      'rest api', 'apis', 'machine learning', 'linux', 'photoshop', 'seo', 'marketing',
+      'siem', 'splunk', 'wireshark', 'owasp', 'nist', 'iso 27001', 'incident response'
+    ];
+
+    const STOPWORDS = new Set([
+      'and','the','for','with','that','this','from','your','will','are','have','has','had',
+      'our','you','who','what','when','where','which','their','about','into','over','after',
+      'before','more','less','than','such','also','very','able','role','work','working','team',
+      'experience','skills','required','preferred','strong','good','using','within','across',
+      'ability','knowledge','understanding','degree','university','student','graduate','job',
+      'company','apply','please','including','years','year','plus','based','hybrid','remote'
+    ]);
+
+    // =========================================================
+    // REGION & MODE TOGGLES
+    // =========================================================
+    function setRegion(region) {
+      currentRegion = region;
+      const btnUK = document.getElementById('btnRegionUK');
+      const btnUS = document.getElementById('btnRegionUS');
+      const banner = document.getElementById('regionBanner');
+      const term = region === 'uk' ? 'CV' : 'Resume';
+
+      document.querySelectorAll('.docTermLabel').forEach(el => { el.textContent = term; });
+
+      if (region === 'uk') {
+        btnUK.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white text-indigo-700 shadow-sm';
+        btnUS.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900';
+        banner.innerHTML = '<span class="text-sm leading-none mt-0.5">🇬🇧</span><span><strong>UK Mode active:</strong> Checking UK spelling (<em>organise, analyse, programme</em>), A-Levels / First / 2:1, and reminding you <strong>not</strong> to include a photo, age, or full street address.</span>';
+      } else {
+        btnUS.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white text-indigo-700 shadow-sm';
+        btnUK.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900';
+        banner.innerHTML = '<span class="text-sm leading-none mt-0.5">🇺🇸</span><span><strong>US Mode active:</strong> Checking US spelling (<em>organize, analyze, program</em>), GPA / honors formatting, and crisp 1-page student Resume conventions.</span>';
+      }
+
+      if (currentExtractedText) analyzeDocument(currentExtractedText, true);
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      const tabCV = document.getElementById('tabCV');
+      const tabLI = document.getElementById('tabLinkedIn');
+      const title = document.getElementById('uploadCardTitle');
+      const tip = document.getElementById('linkedinTip');
+      const term = currentRegion === 'uk' ? 'CV' : 'Resume';
+
+      if (mode === 'cv') {
+        tabCV.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm';
+        tabLI.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+        title.innerHTML = `Upload Your <span class="docTermLabel">${term}</span> Document`;
+        tip.classList.add('hidden');
+      } else {
+        tabLI.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm';
+        tabCV.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+        title.textContent = 'Upload Your LinkedIn PDF';
+        tip.classList.remove('hidden');
+      }
+      if (currentExtractedText) analyzeDocument(currentExtractedText, true);
+    }
+
+    function togglePasteInput() {
+      document.getElementById('pasteTextBox').classList.toggle('hidden');
+    }
+
+    function analyzePastedText() {
+      const val = document.getElementById('pasteTextarea').value.trim();
+      if (val.length < 25) return showToast('Please paste at least a short paragraph of text.');
+      currentExtractedText = val;
+      currentOriginalType = 'txt';
+      initialScore = null;
+      const wordCount = val.split(/\s+/).filter(Boolean).length;
+      document.getElementById('pasteTextBox').classList.add('hidden');
+      document.getElementById('dropzone').classList.add('hidden');
+      document.getElementById('fileTypeIcon').textContent = 'TXT';
+      document.getElementById('badgeFileName').textContent = 'Pasted Document';
+      document.getElementById('badgeMeta').innerHTML = `Pasted text &bull; ${wordCount} words &bull; ~${Math.max(1, Math.round(wordCount / 450))} page`;
+      document.getElementById('fileBadge').classList.remove('hidden');
+      showOriginalTextPaper(val, 'Pasted Text');
+      analyzeDocument(val, false);
+    }
+
+    // =========================================================
+    // ROLE PRESETS
+    // =========================================================
+    function applyRolePreset(key) {
+      document.querySelectorAll('.preset-chip').forEach(el => {
+        el.className = 'preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors';
+      });
+      const active = document.getElementById(`preset-${key}`);
+      if (active) active.className = 'preset-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white border border-indigo-600 shadow-sm';
+      document.getElementById('jobDescInput').value = ROLE_PRESETS[key] || '';
+      if (currentExtractedText) {
+        analyzeDocument(currentExtractedText, true);
+        showToast('Role preset applied — Keyword Heatmap updated!');
+      } else {
+        showToast('Preset selected! Now upload a document to match.');
+      }
+    }
+
+    function clearRolePreset() {
+      document.querySelectorAll('.preset-chip').forEach(el => {
+        el.className = 'preset-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 transition-colors';
+      });
+      document.getElementById('jobDescInput').value = '';
+      if (currentExtractedText) analyzeDocument(currentExtractedText, true);
+    }
+
+    // =========================================================
+    // DRAG & DROP + CLIENT-SIDE FILE PARSING
+    // =========================================================
+    const dropzone = document.getElementById('dropzone');
+    ['dragenter', 'dragover'].forEach(evtName => {
+      dropzone.addEventListener(evtName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add('dropzone-active');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evtName => {
+      dropzone.addEventListener(evtName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('dropzone-active');
+      });
+    });
+    dropzone.addEventListener('drop', e => {
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) processUploadedFile(files[0]);
+    });
+
+    function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (file) processUploadedFile(file);
+    }
+
+    function formatFileSize(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function showError(title, detail) {
+      document.getElementById('parsingState').classList.add('hidden');
+      document.getElementById('dropzone').classList.remove('hidden');
+      document.getElementById('errorTitle').textContent = title;
+      document.getElementById('errorDetail').textContent = detail;
+      document.getElementById('errorAlert').classList.remove('hidden');
+    }
+
+    function hideError() { document.getElementById('errorAlert').classList.add('hidden'); }
+
+    async function processUploadedFile(file) {
+      hideError();
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!['pdf', 'docx', 'txt'].includes(ext)) {
+        showError('Unsupported file type', `Please upload a .pdf, .docx, or .txt file (you selected .${ext}).`);
+        return;
+      }
+
+      document.getElementById('dropzone').classList.add('hidden');
+      document.getElementById('fileBadge').classList.add('hidden');
+      document.getElementById('parsingState').classList.remove('hidden');
+      document.getElementById('parsingLabel').textContent = `Parsing ${file.name} locally...`;
+
+      try {
+        let extractedText = '';
+        let pageCount = null;
+
+        if (currentPdfObjectUrl) {
+          URL.revokeObjectURL(currentPdfObjectUrl);
+          currentPdfObjectUrl = null;
+        }
+        if (currentPdfDoc) {
+          try { await currentPdfDoc.destroy(); } catch (_) {}
+          currentPdfDoc = null;
+        }
+        currentPdfZoom = 1.0;
+
+        if (ext === 'pdf') {
+          if (!window.pdfjsLib) throw new Error('PDF parser library failed to load. Check your connection.');
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+          currentPdfDoc = pdf;
+          currentOriginalType = 'pdf';
+          pageCount = pdf.numPages;
+
+          const pagesText = [];
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const lineText = textContent.items.map(item => item.str).join(' ');
+            pagesText.push(lineText);
+          }
+          extractedText = pagesText.join('\n\n').replace(/[ \t]{2,}/g, ' ').trim();
+          if (extractedText.length < 30) {
+            throw new Error('This PDF appears to be a scanned image with no selectable text. Export it directly from Word, Google Docs, or LinkedIn and try again.');
+          }
+          document.getElementById('origFormatBadge').textContent = `PDF • ${pageCount} page${pageCount === 1 ? '' : 's'}`;
+          await renderPdfPages();
+        } else if (ext === 'docx') {
+          if (!window.mammoth) throw new Error('DOCX parser library failed to load. Check your connection.');
+          const arrayBuffer = await file.arrayBuffer();
+          const [rawRes, htmlRes] = await Promise.all([
+            window.mammoth.extractRawText({ arrayBuffer: arrayBuffer.slice(0) }),
+            window.mammoth.convertToHtml({ arrayBuffer: arrayBuffer.slice(0) })
+          ]);
+          extractedText = (rawRes.value || '').trim();
+          if (extractedText.length < 20) {
+            throw new Error('Could not extract readable text from this DOCX file.');
+          }
+          currentOriginalType = 'docx';
+          document.getElementById('origFormatBadge').textContent = 'DOCX • Formatted';
+          showOriginalDocxHtml(htmlRes.value || `<p>${escapeHtml(extractedText)}</p>`);
+        } else if (ext === 'txt') {
+          extractedText = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve((reader.result || '').toString().trim());
+            reader.onerror = () => reject(new Error('Could not read this text file.'));
+            reader.readAsText(file);
+          });
+          if (extractedText.length < 20) throw new Error('This text file is too short to review.');
+          currentOriginalType = 'txt';
+          document.getElementById('origFormatBadge').textContent = 'TXT • Formatted';
+          showOriginalTextPaper(extractedText, 'TXT');
+        }
+
+        currentExtractedText = extractedText;
+        initialScore = null;
+        const wordCount = extractedText.split(/\s+/).filter(Boolean).length;
+        const estPages = pageCount || Math.max(1, Math.round(wordCount / 450));
+
+        document.getElementById('parsingState').classList.add('hidden');
+        document.getElementById('fileTypeIcon').textContent = ext.toUpperCase();
+        document.getElementById('badgeFileName').textContent = file.name;
+        document.getElementById('badgeMeta').innerHTML = `${formatFileSize(file.size)} &bull; ${wordCount} words &bull; ${estPages} page${estPages === 1 ? '' : 's'}`;
+        document.getElementById('fileBadge').classList.remove('hidden');
+
+        setOriginalView('format');
+        analyzeDocument(extractedText, false);
+      } catch (err) {
+        showError('Could not read document', err.message || 'Please check the file and try again.');
+      }
+    }
+
+    function removeFile() {
+      currentExtractedText = '';
+      lastReportText = '';
+      initialScore = null;
+      currentScore = 0;
+      currentOriginalType = 'txt';
+      if (currentPdfObjectUrl) {
+        URL.revokeObjectURL(currentPdfObjectUrl);
+        currentPdfObjectUrl = null;
+      }
+      if (currentPdfDoc) {
+        try { currentPdfDoc.destroy(); } catch (_) {}
+        currentPdfDoc = null;
+      }
+      document.getElementById('pdfCanvasContainer').innerHTML = '';
+      document.getElementById('docxHtmlContainer').innerHTML = '';
+      document.getElementById('txtPaperContainer').textContent = '';
+      document.getElementById('pdfToolbar').classList.add('hidden');
+      document.getElementById('scoreDeltaBadge').classList.add('hidden');
+      document.getElementById('topDeltaBanner').classList.add('hidden');
+      document.getElementById('fileInput').value = '';
+      document.getElementById('fileBadge').classList.add('hidden');
+      document.getElementById('dropzone').classList.remove('hidden');
+      document.getElementById('resultsPanel').classList.add('hidden');
+      document.getElementById('emptyState').classList.remove('hidden');
+      hideError();
+    }
+
+    function loadSample(mode) {
+      if (mode !== currentMode) switchMode(mode);
+      hideError();
+      const text = mode === 'cv' ? SAMPLE_CV : SAMPLE_LINKEDIN;
+      currentExtractedText = text;
+      currentOriginalType = 'txt';
+      initialScore = null;
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
+
+      document.getElementById('dropzone').classList.add('hidden');
+      document.getElementById('fileTypeIcon').textContent = mode === 'cv' ? 'CV' : 'LI';
+      document.getElementById('badgeFileName').textContent = mode === 'cv' ? 'Maya_Patel_Student_CV_Sample.pdf' : 'Maya_Patel_LinkedIn_Sample.pdf';
+      document.getElementById('badgeMeta').innerHTML = `Sample profile &bull; ${wordCount} words &bull; ~1 page`;
+      document.getElementById('fileBadge').classList.remove('hidden');
+      showOriginalTextPaper(text, mode === 'cv' ? 'Sample CV' : 'Sample LinkedIn');
+      setOriginalView('format');
+      analyzeDocument(text, false);
+    }
+
+    // =========================================================
+    // ORIGINAL DOCUMENT RENDERERS (PDF CANVAS / DOCX HTML / TXT)
+    // =========================================================
+    async function renderPdfPages() {
+      const container = document.getElementById('pdfCanvasContainer');
+      const docxEl = document.getElementById('docxHtmlContainer');
+      const txtEl = document.getElementById('txtPaperContainer');
+      if (!currentPdfDoc) return;
+
+      docxEl.classList.add('hidden');
+      txtEl.classList.add('hidden');
+      container.classList.remove('hidden');
+      container.innerHTML = '';
+
+      const numPages = currentPdfDoc.numPages;
+      document.getElementById('pdfPageInfo').textContent = `${numPages} page${numPages === 1 ? '' : 's'}`;
+      document.getElementById('pdfZoomLabel').textContent = `${Math.round(currentPdfZoom * 100)}%`;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const baseScale = 1.15 * currentPdfZoom;
+
+      for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+        const page = await currentPdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: baseScale });
+        const canvas = document.createElement('canvas');
+        canvas.className = 'rounded-lg shadow-md bg-white border border-slate-300/80 max-w-full h-auto';
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        container.appendChild(canvas);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+      }
+    }
+
+    function changePdfZoom(delta) {
+      if (!currentPdfDoc) return;
+      currentPdfZoom = Math.min(2.0, Math.max(0.6, +(currentPdfZoom + delta).toFixed(1)));
+      renderPdfPages();
+    }
+
+    function resetPdfZoom() {
+      if (!currentPdfDoc) return;
+      currentPdfZoom = 1.0;
+      renderPdfPages();
+    }
+
+    function showOriginalDocxHtml(html) {
+      document.getElementById('pdfCanvasContainer').classList.add('hidden');
+      document.getElementById('txtPaperContainer').classList.add('hidden');
+      document.getElementById('pdfToolbar').classList.add('hidden');
+      const docxEl = document.getElementById('docxHtmlContainer');
+      docxEl.innerHTML = html;
+      docxEl.classList.remove('hidden');
+    }
+
+    function showOriginalTextPaper(text, badgeLabel) {
+      document.getElementById('pdfCanvasContainer').classList.add('hidden');
+      document.getElementById('docxHtmlContainer').classList.add('hidden');
+      document.getElementById('pdfToolbar').classList.add('hidden');
+      document.getElementById('origFormatBadge').textContent = badgeLabel || 'Formatted';
+      const txtEl = document.getElementById('txtPaperContainer');
+      txtEl.textContent = text;
+      txtEl.classList.remove('hidden');
+    }
+
+    // =========================================================
+    // UI HELPERS
+    // =========================================================
+    function animateCounter(id, target, duration) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const start = parseInt(el.textContent, 10) || 0;
+      const startTime = performance.now();
+      function step(now) {
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = Math.round(start + (target - start) * eased);
+        if (progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function switchCompareTab(tab) {
+      const origCol = document.getElementById('originalDocCol');
+      const rewCol = document.getElementById('rewriteDocCol');
+      const btnOrig = document.getElementById('mobileTabOriginal');
+      const btnRew = document.getElementById('mobileTabRewrite');
+      if (tab === 'original') {
+        origCol.classList.remove('hidden');
+        origCol.classList.add('flex');
+        rewCol.classList.add('hidden');
+        rewCol.classList.remove('flex');
+        btnOrig.className = 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-sm transition-all';
+        btnRew.className = 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 transition-all';
+      } else {
+        origCol.classList.add('hidden');
+        origCol.classList.remove('flex');
+        rewCol.classList.remove('hidden');
+        rewCol.classList.add('flex');
+        btnRew.className = 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-sm transition-all';
+        btnOrig.className = 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 transition-all';
+      }
+    }
+
+    function setOriginalView(mode) {
+      const formatView = document.getElementById('originalFormatView');
+      const highlightView = document.getElementById('originalHighlightedView');
+      const legend = document.getElementById('originalLegend');
+      const pdfToolbar = document.getElementById('pdfToolbar');
+      const btnFormat = document.getElementById('btnOrigFormat');
+      const btnHighlight = document.getElementById('btnOrigHighlight');
+      const activeCls = 'px-2.5 py-1 rounded-md text-[10px] font-semibold bg-white text-indigo-700 shadow-sm border border-slate-200';
+      const idleCls = 'px-2.5 py-1 rounded-md text-[10px] font-semibold text-slate-600 hover:bg-white/70 border border-transparent';
+
+      if (mode === 'format') {
+        formatView.classList.remove('hidden');
+        highlightView.classList.add('hidden');
+        legend.classList.add('hidden');
+        if (currentOriginalType === 'pdf' && currentPdfDoc) {
+          pdfToolbar.classList.remove('hidden');
+        } else {
+          pdfToolbar.classList.add('hidden');
+        }
+        btnFormat.className = activeCls;
+        btnHighlight.className = idleCls;
+      } else {
+        formatView.classList.add('hidden');
+        pdfToolbar.classList.add('hidden');
+        highlightView.classList.remove('hidden');
+        legend.classList.remove('hidden');
+        btnHighlight.className = activeCls;
+        btnFormat.className = idleCls;
+      }
+    }
+
+    function renderOriginalDocumentView(rawText, lines) {
+      const container = document.getElementById('originalHighlightedView');
+      if (!container) return;
+      const metricTestRegex = /\d|%|£|\$|€|first[- ]class|distinction|a\*/i;
+      const weakPhrasesList = WEAK_PHRASES.map(w => w.phrase);
+
+      container.innerHTML = (lines || []).map(line => {
+        const lower = line.toLowerCase();
+        const isBullet = /^[•\-*]/.test(line);
+        const stripped = line.replace(/^[•\-*]\s*/, '');
+        const hasMetric = metricTestRegex.test(stripped);
+        const hasWeak = weakPhrasesList.some(p => lower.includes(p));
+        const needsMetric = isBullet && stripped.split(/\s+/).length >= 6 && !hasMetric;
+
+        let cls = 'px-2 py-1 rounded-md';
+        if (hasWeak) cls += ' bg-amber-50 border-l-2 border-amber-400 text-amber-950';
+        else if (hasMetric && isBullet) cls += ' bg-emerald-50/70 border-l-2 border-emerald-400 text-slate-800';
+        else if (needsMetric) cls += ' bg-rose-50/60 border-l-2 border-rose-400 text-slate-800';
+
+        return `<p class="${cls}">${escapeHtml(line)}</p>`;
+      }).join('');
+    }
+
+    function toggleJobDesc() {
+      const body = document.getElementById('jobDescBody');
+      const chevron = document.getElementById('jobDescChevron');
+      const hidden = body.classList.contains('hidden');
+      body.classList.toggle('hidden');
+      chevron.style.transform = hidden ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function reanalyzeIfReady() {
+      if (currentExtractedText) {
+        analyzeDocument(currentExtractedText, true);
+        showToast('Re-scored with target role keywords!');
+      } else {
+        showToast('Upload a document first to match keywords.');
+      }
+    }
+
+    function toggleCategoryDetail(id) {
+      const panel = document.getElementById(`cat-detail-${id}`);
+      const chev = document.getElementById(`cat-chev-${id}`);
+      const hidden = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden');
+      chev.style.transform = hidden ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-4', 'opacity-0');
+        toast.classList.add('translate-y-0', 'opacity-100');
+      });
+      setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-4', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 2400);
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      temp.setAttribute('readonly', '');
+      temp.style.position = 'absolute';
+      temp.style.left = '-9999px';
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Could not copy automatically.');
+      }
+      document.body.removeChild(temp);
+    }
+
+    function copyReport() {
+      if (!lastReportText) return showToast('Upload a document first.');
+      copyTextToClipboard(lastReportText, 'Full feedback report copied!');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function extractKeywords(jobText) {
+      const cleaned = jobText.toLowerCase().replace(/[^a-z0-9+#./\s-]/g, ' ');
+      const tokens = cleaned.split(/\s+/).filter(t => t.length >= 2 && !STOPWORDS.has(t));
+      const freq = {};
+      tokens.forEach(t => {
+        const key = t.replace(/^[.-]+|[.-]+$/g, '');
+        if (key.length >= 2 && !STOPWORDS.has(key)) freq[key] = (freq[key] || 0) + 1;
+      });
+      COMMON_SKILLS.forEach(skill => {
+        if (skill.includes(' ') && jobText.toLowerCase().includes(skill)) freq[skill] = (freq[skill] || 0) + 3;
+      });
+      return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 18).map(([w]) => w);
+    }
+
+    function suggestKeywordPlacement(kw) {
+      const box = document.getElementById('keywordSuggestionBox');
+      const technicalHints = ['python','sql','react','git','docker','siem','splunk','wireshark','linux','excel','tableau','power bi','aws','azure','javascript','typescript','owasp','nist'];
+      const isTech = technicalHints.some(t => kw.toLowerCase().includes(t));
+      const msg = isTech
+        ? `<strong>Where to add "${escapeHtml(kw)}":</strong> List it inside your <strong>Technical Skills</strong> section, and mention how you used it in one <strong>Projects</strong> or <strong>Experience</strong> bullet (e.g., <em>"Applied ${escapeHtml(kw)} to..."</em>).`
+        : `<strong>Where to add "${escapeHtml(kw)}":</strong> Weave <strong>"${escapeHtml(kw)}"</strong> naturally into your <strong>Summary</strong> or an existing bullet where you demonstrated it during coursework, societies, or part-time work.`;
+      box.innerHTML = msg;
+      box.classList.remove('hidden');
+    }
+
+    // =========================================================
+    // METRICS & QUANTIFIED IMPACT IDENTIFIER
+    // =========================================================
+    function identifyMetricsAndOpportunities(rawText, lines) {
+      const maskNoise = (str) => str
+        .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ')
+        .replace(/\b(?:\+?\d[\d\s\-()]{8,}\d)\b/g, ' ')
+        .replace(/\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|present|current)\b/gi, ' ')
+        .replace(/\b(?:page|pg\.?)\s*\d+(?:\s*of\s*\d+)?\b/gi, ' ')
+        .replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi, ' ')
+        .replace(/\b(?:19|20)\d{2}\b/g, ' ');
+
+      const patterns = [
+        { category: 'Percentages', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200', highlightClass: 'bg-indigo-100 text-indigo-900', regex: /\b(?:top\s*\d+(?:\.\d+)?%|\d+(?:\.\d+)?%)/gi },
+        { category: 'Money / Currency', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', highlightClass: 'bg-emerald-100 text-emerald-900', regex: /(?:[£$€]\s?\d[\d,.]*(?:\s?[kKmMbB])?)/g },
+        { category: 'Rankings / Grades', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200', highlightClass: 'bg-violet-100 text-violet-900', regex: /\b(?:\d+(?:\.\d+)?\/\d+(?:\.\d+)?|\d+(?:st|nd|rd|th)\s*(?:place|class|out of \d+)?|first[- ]class(?:\s+honours)?|distinction\*?|a\*)\b/gi },
+        { category: 'Time / Frequency', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200', highlightClass: 'bg-amber-100 text-amber-900', regex: /\b(?:\d+(?:\.\d+)?\s*(?:hours|hrs|mins|minutes|days|weeks|months|s\b|seconds)|daily|weekly|monthly|\d+(?:\.\d+)?x\s*(?:faster|more|increase))\b/gi },
+        { category: 'Scale / Counts', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200', highlightClass: 'bg-sky-100 text-sky-900', regex: /\b\d[\d,.]*\+?\s*(?:users|students|members|teams|records|rows|workshops|events|customers|clients|projects|pull requests|prs|engineers|participants|faculties|sponsors|attendees|followers|views|downloads|sales|orders|tickets)\b|\b\d[\d,.]*\+/gi }
+      ];
+
+      const seen = new Set();
+      const found = [];
+      lines.forEach(line => {
+        const cleanedLine = maskNoise(line);
+        patterns.forEach(p => {
+          p.regex.lastIndex = 0;
+          let match;
+          while ((match = p.regex.exec(cleanedLine)) !== null) {
+            const val = match[0].trim();
+            const key = `${p.category}:${val.toLowerCase()}`;
+            if (!val || seen.has(key)) continue;
+            seen.add(key);
+            found.push({ value: val, category: p.category, badgeClass: p.badgeClass, highlightClass: p.highlightClass, context: line.replace(/^[•\-*]\s*/, '') });
+          }
+        });
+      });
+
+      const metricTestRegex = /\d|%|£|\$|€|first[- ]class|distinction|a\*/i;
+      const opportunities = [];
+      lines.forEach(line => {
+        const isBullet = /^[•\-*]/.test(line);
+        const stripped = line.replace(/^[•\-*]\s*/, '').trim();
+        const wordLen = stripped.split(/\s+/).length;
+        const looksLikeAchievement = isBullet || (wordLen >= 7 && /^(?:built|developed|led|designed|helped|worked|assisted|responsible|managed|created|organized|organised|collaborated|supported)/i.test(stripped));
+        if (looksLikeAchievement && wordLen >= 6 && !metricTestRegex.test(maskNoise(stripped))) {
+          if (opportunities.length < 5) {
+            opportunities.push({ text: stripped });
+          }
+        }
+      });
+
+      return { found, opportunities };
+    }
+
+    // =========================================================
+    // DEEPER ATS & READABILITY DIAGNOSTICS
+    // =========================================================
+    function runATSDiagnostics(rawText, lines, wordCount) {
+      const bullets = lines.filter(l => /^[•\-*]/.test(l)).map(l => l.replace(/^[•\-*]\s*/, '').trim());
+      const shortBullets = bullets.filter(b => b.split(/\s+/).length < 8);
+      const longBullets = bullets.filter(b => b.split(/\s+/).length > 35);
+
+      // Opening verb repetition detector
+      const openerCounts = {};
+      bullets.forEach(b => {
+        const firstWord = (b.split(/\s+/)[0] || '').toLowerCase().replace(/[^a-z]/g, '');
+        if (firstWord.length > 2) openerCounts[firstWord] = (openerCounts[firstWord] || 0) + 1;
+      });
+      const repeatedVerbs = Object.entries(openerCounts).filter(([, c]) => c >= 2).map(([w, c]) => `"${w}" (${c}x)`);
+
+      // Tense consistency check
+      const pastCount = bullets.filter(b => /^[A-Za-z]+ed\b|^(built|led|ran|won|made|wrote|designed|cut|saved)\b/i.test(b)).length;
+      const presentCount = bullets.filter(b => /^(build|lead|manage|develop|create|run|design|support|collaborate|organize|organise)\b/i.test(b)).length;
+
+      // UK vs US Spelling consistency check
+      const lower = rawText.toLowerCase();
+      const spellingFlags = [];
+      SPELLING_PAIRS.forEach(pair => {
+        if (currentRegion === 'uk' && new RegExp(`\\b${pair.us}\\b`).test(lower)) {
+          spellingFlags.push(`${pair.us} → ${pair.uk}`);
+        } else if (currentRegion === 'us' && new RegExp(`\\b${pair.uk}\\b`).test(lower)) {
+          spellingFlags.push(`${pair.uk} → ${pair.us}`);
+        }
+      });
+
+      const estPages = Math.max(1, Math.round(wordCount / 450));
+      const lengthStatus = wordCount < 250 ? 'warn' : estPages > 2 ? 'warn' : 'ok';
+      const bulletStatus = (shortBullets.length + longBullets.length) > 0 ? 'warn' : 'ok';
+      const repStatus = repeatedVerbs.length > 0 ? 'warn' : 'ok';
+      const tenseStatus = (pastCount > 0 && presentCount > 0 && bullets.length >= 4) ? 'warn' : 'ok';
+      const spellStatus = spellingFlags.length > 0 ? 'warn' : 'ok';
+
+      return [
+        {
+          title: 'Word & Page Count',
+          status: lengthStatus,
+          detail: wordCount < 250 ? `${wordCount} words — slightly short. Aim for 250–900 words.` : estPages > 2 ? `${wordCount} words (~${estPages} pages) — trim to 1–2 pages.` : `${wordCount} words (~${estPages} page${estPages === 1 ? '' : 's'}) — sweet spot!`
+        },
+        {
+          title: 'Bullet Length & Density',
+          status: bulletStatus,
+          detail: bulletStatus === 'ok' ? `All ${bullets.length} bullets are concise (8–35 words).` : `${shortBullets.length} short (<8 words), ${longBullets.length} long (>35 words).`
+        },
+        {
+          title: 'Opening Verb Repetition',
+          status: repStatus,
+          detail: repStatus === 'ok' ? 'Great variety — no repeated opening verbs.' : `Repeated: ${repeatedVerbs.join(', ')}. Swap for fresh verbs.`
+        },
+        {
+          title: 'Tense Consistency',
+          status: tenseStatus,
+          detail: tenseStatus === 'ok' ? `Consistent (${pastCount} past, ${presentCount} present bullets).` : `Mixed tenses (${pastCount} past vs ${presentCount} present). Use past tense for finished roles.`
+        },
+        {
+          title: `${currentRegion.toUpperCase()} Spelling Check`,
+          status: spellStatus,
+          detail: spellStatus === 'ok' ? `Consistent ${currentRegion.toUpperCase()} English spelling.` : `Switch to ${currentRegion.toUpperCase()}: ${spellingFlags.slice(0, 4).join(', ')}.`
+        }
+      ];
+    }
+
+    // =========================================================
+    // CORE 100-POINT SCORING ENGINE
+    // =========================================================
+    function analyzeDocument(rawText, preserveRewrite = false) {
+      const jobText = document.getElementById('jobDescInput').value.trim();
+      const lower = rawText.toLowerCase();
+      const words = rawText.split(/\s+/).filter(Boolean);
+      const wordCount = words.length;
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // 1. IMPACT & ACTION VERBS (30 pts)
+      const impactStrengths = [], impactFixes = [];
+      const foundVerbs = STRONG_VERBS.filter(v => new RegExp(`\\b${v}\\b`, 'i').test(rawText));
+      const verbScore = Math.min(12, Math.round((foundVerbs.length / 8) * 12));
+      const { found: detectedMetrics, opportunities: metricOpportunities } = identifyMetricsAndOpportunities(rawText, lines);
+      currentUnquantifiedLines = metricOpportunities;
+      const uniqueMetricCount = detectedMetrics.length;
+      const metricScore = Math.min(12, uniqueMetricCount * 2);
+
+      const foundWeak = [];
+      WEAK_PHRASES.forEach(item => {
+        if (lower.includes(item.phrase)) {
+          const context = lines.find(l => l.toLowerCase().includes(item.phrase)) || '';
+          foundWeak.push({ ...item, context });
+        }
+      });
+      const weakPenalty = Math.min(6, foundWeak.length * 2);
+      const impactScore = Math.max(0, Math.min(30, verbScore + metricScore + (6 - weakPenalty)));
+
+      if (foundVerbs.length >= 6) impactStrengths.push(`${foundVerbs.length} strong action verbs detected.`);
+      else impactFixes.push(`Add stronger opening verbs (Built, Led, Automated) — found ${foundVerbs.length}.`);
+      if (uniqueMetricCount >= 4) impactStrengths.push(`${uniqueMetricCount} quantified metrics found.`);
+      else impactFixes.push('Quantify 3–5 achievements with real numbers, %, or counts.');
+      if (foundWeak.length === 0) impactStrengths.push('Zero weak/passive filler phrases found.');
+      else impactFixes.push(`Replace ${foundWeak.length} weak phrase${foundWeak.length === 1 ? '' : 's'} flagged below.`);
+
+      // 2. STRUCTURE & ATS READABILITY (20 pts)
+      const structStrengths = [], structFixes = [];
+      const minW = currentMode === 'cv' ? 250 : 120;
+      const maxW = currentMode === 'cv' ? 900 : 750;
+      const wordScore = (wordCount >= minW && wordCount <= maxW) ? 10 : wordCount < minW ? Math.max(3, Math.round((wordCount / minW) * 10)) : 6;
+      if (wordScore === 10) structStrengths.push(`Ideal length (${wordCount} words).`);
+      else structFixes.push(`Target ${minW}–${maxW} words (currently ${wordCount}).`);
+
+      const sectionDefs = currentMode === 'cv'
+        ? [
+            { name: 'Education', regex: /\beducation\b|\buniversity\b|\bbsc\b|\bba\b|\bmsc\b/i },
+            { name: 'Experience', regex: /\bexperience\b|\bemployment\b|\bintern\b|\bleadership\b/i },
+            { name: 'Projects', regex: /\bprojects?\b|\bportfolio\b|\bdissertation\b/i },
+            { name: 'Skills', regex: /\bskills?\b|\btechnologies\b|\btools\b/i }
+          ]
+        : [
+            { name: 'Headline', regex: /\bheadline\b/i },
+            { name: 'About', regex: /\babout\b|\bsummary\b/i },
+            { name: 'Experience', regex: /\bexperience\b|\bintern\b|\bpresident\b/i },
+            { name: 'Education', regex: /\beducation\b|\buniversity\b/i }
+          ];
+      const matchedSec = sectionDefs.filter(s => s.regex.test(rawText));
+      const missingSec = sectionDefs.filter(s => !s.regex.test(rawText)).map(s => s.name);
+      const secScore = Math.round((matchedSec.length / sectionDefs.length) * 10);
+      if (missingSec.length === 0) structStrengths.push('All core ATS headings detected.');
+      else structFixes.push(`Add clear section headings for: ${missingSec.join(', ')}.`);
+      const structureScore = Math.min(20, wordScore + secScore);
+
+      // 3. PROJECTS, SOCIETIES & VOLUNTEERING (20 pts)
+      const projStrengths = [], projFixes = [];
+      const foundSignals = STUDENT_SIGNALS.filter(sig => lower.includes(sig));
+      const signalScore = Math.min(20, foundSignals.length * 4);
+      if (foundSignals.length >= 4) projStrengths.push(`Rich student signals: ${foundSignals.slice(0, 5).join(', ')}.`);
+      else projFixes.push('Add coursework projects, hackathons, societies, or volunteering roles.');
+
+      // 4. SKILLS & KEYWORD MATCH (15 pts)
+      const skillStrengths = [], skillFixes = [];
+      let skillsScore = 0, matchedKeywords = [], missingKeywords = [], matchPct = 0;
+      if (jobText.length > 10) {
+        const targetKws = extractKeywords(jobText);
+        if (targetKws.length > 0) {
+          targetKws.forEach(kw => {
+            if (lower.includes(kw)) matchedKeywords.push(kw);
+            else missingKeywords.push(kw);
+          });
+          matchPct = Math.round((matchedKeywords.length / targetKws.length) * 100);
+          skillsScore = Math.min(15, Math.round((matchPct / 100) * 15));
+          if (matchPct >= 65) skillStrengths.push(`Strong keyword match (${matchPct}%).`);
+          else skillFixes.push(`Improve keyword match (${matchPct}%) using the heatmap below.`);
+        }
+      } else {
+        const detectedSkills = COMMON_SKILLS.filter(sk => lower.includes(sk));
+        skillsScore = Math.min(12, 4 + detectedSkills.length);
+        if (detectedSkills.length >= 5) skillStrengths.push(`Good mix of skills (${detectedSkills.slice(0, 5).join(', ')}).`);
+        else skillFixes.push('List specific technical/hard tools alongside soft skills.');
+        skillFixes.push('Select a Role Preset on the left for a full Keyword Heatmap.');
+      }
+
+      // 5. CLARITY & FIRST IMPRESSION (15 pts)
+      const clarityStrengths = [], clarityFixes = [];
+      const hasEmail = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(rawText);
+      const hasPhone = /(?:\+?\d[\d\s\-()]{8,}\d)/.test(rawText);
+      const hasLinkedIn = /linkedin\.com\/in\//i.test(rawText);
+      const hasPortfolio = /github\.com\/|portfolio|gitlab\.com\/|behance\.net\/|\.dev\b|\.me\b/i.test(rawText);
+      let clarityScore = 3;
+      if (hasEmail) { clarityScore += 4; clarityStrengths.push('Professional email detected.'); } else clarityFixes.push('Add a professional email address.');
+      if (hasPhone || currentMode === 'linkedin') clarityScore += 2;
+      if (hasLinkedIn || currentMode === 'linkedin') { clarityScore += 3; clarityStrengths.push('LinkedIn profile link detected.'); } else clarityFixes.push('Add your customised LinkedIn URL.');
+      if (hasPortfolio) { clarityScore += 3; clarityStrengths.push('GitHub / portfolio link detected.'); } else clarityFixes.push('Add a GitHub or portfolio link if relevant.');
+      clarityScore = Math.min(15, clarityScore);
+
+      // TOTAL & TIER
+      const totalScore = Math.min(100, Math.max(0, impactScore + structureScore + signalScore + skillsScore + clarityScore));
+      if (initialScore === null) initialScore = totalScore;
+      currentScore = totalScore;
+
+      let tierLabel = 'Getting Started', tierClass = 'bg-rose-50 text-rose-700 border-rose-200', gaugeColor = '#e11d48', headline = 'Good draft — apply the Quick Wins and Fix-It prompts to climb fast.';
+      if (totalScore >= 85) { tierLabel = 'Placement Ready'; tierClass = 'bg-emerald-50 text-emerald-700 border-emerald-200'; gaugeColor = '#059669'; headline = 'Standout student profile — ready for top graduate applications!'; }
+      else if (totalScore >= 70) { tierLabel = 'Strong Foundation'; tierClass = 'bg-indigo-50 text-indigo-700 border-indigo-200'; gaugeColor = '#4f46e5'; headline = 'Strong foundation — a few quick tweaks will push you to Placement Ready.'; }
+      else if (totalScore >= 50) { tierLabel = 'Needs Polish'; tierClass = 'bg-amber-50 text-amber-700 border-amber-200'; gaugeColor = '#d97706'; headline = 'Solid potential — adding metrics and stronger verbs will lift your score.'; }
+
+      const categories = [
+        { id: 'impact', name: 'Impact & Action Verbs', score: impactScore, max: 30, bar: 'bg-indigo-600', strengths: impactStrengths, fixes: impactFixes },
+        { id: 'structure', name: 'Structure & ATS Readability', score: structureScore, max: 20, bar: 'bg-sky-500', strengths: structStrengths, fixes: structFixes },
+        { id: 'projects', name: 'Projects, Societies & Volunteering', score: signalScore, max: 20, bar: 'bg-violet-500', strengths: projStrengths, fixes: projFixes },
+        { id: 'skills', name: 'Skills & Keyword Match', score: skillsScore, max: 15, bar: 'bg-emerald-500', strengths: skillStrengths, fixes: skillFixes },
+        { id: 'clarity', name: 'Clarity & First Impression', score: clarityScore, max: 15, bar: 'bg-amber-500', strengths: clarityStrengths, fixes: clarityFixes }
+      ];
+
+      // RENDER DASHBOARD
+      document.getElementById('emptyState').classList.add('hidden');
+      document.getElementById('resultsPanel').classList.remove('hidden');
+
+      const gaugeEl = document.getElementById('gaugeProgress');
+      gaugeEl.setAttribute('stroke', gaugeColor);
+      gaugeEl.style.strokeDashoffset = 326.73 - (totalScore / 100) * 326.73;
+      animateCounter('scoreNumber', totalScore, 650);
+
+      const tierBadge = document.getElementById('tierBadge');
+      tierBadge.textContent = tierLabel;
+      tierBadge.className = `inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border ${tierClass}`;
+      document.getElementById('modeBadge').textContent = `${currentRegion.toUpperCase()} • ${currentMode === 'cv' ? (currentRegion === 'uk' ? 'CV' : 'Resume') : 'LinkedIn'} Review`;
+      document.getElementById('scoreHeadline').textContent = headline;
+      const lowest = [...categories].sort((a, b) => (a.score / a.max) - (b.score / b.max))[0];
+      document.getElementById('scoreSubtext').textContent = `Biggest opportunity: ${lowest.name} (${lowest.score}/${lowest.max}).`;
+      document.getElementById('statsChip').textContent = `${wordCount} words • ${uniqueMetricCount} metrics • ${foundVerbs.length} verbs`;
+
+      // Expandable Category Cards
+      document.getElementById('categoryCards').innerHTML = categories.map(cat => {
+        const pct = Math.round((cat.score / cat.max) * 100);
+        return `
+          <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+            <button type="button" onclick="toggleCategoryDetail('${cat.id}')" class="w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                  ${cat.name}
+                  <svg id="cat-chev-${cat.id}" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </span>
+                <span class="font-bold text-slate-900">${cat.score} <span class="text-slate-400 font-medium">/ ${cat.max}</span></span>
+              </div>
+              <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                <div class="bar-fill h-full rounded-full ${cat.bar}" style="width: ${pct}%"></div>
+              </div>
+            </button>
+            <div id="cat-detail-${cat.id}" class="hidden border-t border-slate-200/70 bg-white px-4 py-3 text-xs space-y-2">
+              ${cat.strengths.map(s => `<div class="flex items-start gap-2 text-emerald-700"><span>✓</span><span>${escapeHtml(s)}</span></div>`).join('')}
+              ${cat.fixes.map(f => `<div class="flex items-start gap-2 text-amber-700"><span>▲</span><span>${escapeHtml(f)}</span></div>`).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Keyword Heatmap
+      const kwPanel = document.getElementById('keywordPanel');
+      document.getElementById('keywordSuggestionBox').classList.add('hidden');
+      if (jobText.length > 10 && (matchedKeywords.length + missingKeywords.length > 0)) {
+        kwPanel.classList.remove('hidden');
+        document.getElementById('keywordMatchPct').textContent = `${matchPct}% match`;
+        document.getElementById('matchedKeywordsList').innerHTML = matchedKeywords.length
+          ? matchedKeywords.map(k => `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">✓ ${escapeHtml(k)}</span>`).join('')
+          : '<span class="text-xs text-slate-400">No direct matches yet.</span>';
+        document.getElementById('missingKeywordsList').innerHTML = missingKeywords.length
+          ? missingKeywords.map(k => `<button type="button" onclick="suggestKeywordPlacement('${escapeHtml(k).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors">+ ${escapeHtml(k)}</button>`).join('')
+          : '<span class="text-xs text-emerald-600 font-medium">You matched every extracted keyword!</span>';
+      } else {
+        kwPanel.classList.add('hidden');
+      }
+
+      // ATS & Readability Diagnostics
+      const atsItems = runATSDiagnostics(rawText, lines, wordCount);
+      document.getElementById('atsDiagnosticsGrid').innerHTML = atsItems.map(item => {
+        const cls = item.status === 'ok' ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900' : 'bg-amber-50/70 border-amber-200 text-amber-900';
+        const icon = item.status === 'ok' ? '✓' : '▲';
+        return `
+          <div class="p-3 rounded-xl border ${cls}">
+            <p class="font-bold flex items-center gap-1.5"><span>${icon}</span>${escapeHtml(item.title)}</p>
+            <p class="text-[11px] mt-1 leading-relaxed opacity-90">${escapeHtml(item.detail)}</p>
+          </div>
+        `;
+      }).join('');
+
+      // Metrics & Quantified Impact Panel
+      const densityLabel = uniqueMetricCount >= 6 ? 'Strong' : uniqueMetricCount >= 3 ? 'Good' : 'Needs More Metrics';
+      document.getElementById('kpiTotalMetrics').textContent = uniqueMetricCount;
+      document.getElementById('impactDensityBadge').textContent = densityLabel;
+      document.getElementById('kpiDensityText').textContent = densityLabel;
+
+      const metricsListEl = document.getElementById('detectedMetricsList');
+      metricsListEl.innerHTML = detectedMetrics.length === 0
+        ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-800">No quantified metrics detected yet. Use the Fix-It prompts below to add your real numbers.</div>`
+        : detectedMetrics.map(m => {
+            const safeVal = escapeHtml(m.value);
+            const escapedRegex = new RegExp(safeVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            const highlighted = escapeHtml(m.context).replace(escapedRegex, `<mark class="px-1 py-0.5 rounded font-bold ${m.highlightClass}">$&</mark>`);
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-2">
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.badgeClass}">${safeVal}</span>
+                  <span class="text-[10px] font-semibold uppercase text-slate-400">${escapeHtml(m.category)}</span>
+                </div>
+                <p class="text-xs text-slate-600 leading-relaxed sm:border-l sm:border-slate-200 sm:pl-2.5">${highlighted}</p>
+              </div>
+            `;
+          }).join('');
+
+      // Interactive "Add Metric" Fix-It Prompts
+      const oppListEl = document.getElementById('metricOpportunitiesList');
+      if (metricOpportunities.length === 0) {
+        oppListEl.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">✓ Every key bullet already includes concrete evidence or metrics!</div>`;
+      } else {
+        oppListEl.innerHTML = metricOpportunities.map((o, idx) => `
+          <div class="p-3 rounded-xl bg-amber-50/50 border border-amber-200/80 text-xs space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-slate-700 font-medium leading-relaxed">"${escapeHtml(o.text)}"</p>
+              <button type="button" onclick="toggleFixItForm(${idx})"
+                class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+                + Add Metric
+              </button>
+            </div>
+            <div id="fixit-form-${idx}" class="hidden pt-2 border-t border-amber-200/70 space-y-2">
+              <p class="text-[11px] text-slate-600">Fill in any real details you achieved (leave blank to skip):</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="fixit-num-${idx}" type="text" placeholder="How many? (e.g., 40 students, 15 tickets)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                <input id="fixit-pct-${idx}" type="text" placeholder="What % or result? (e.g., 25% faster)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                <input id="fixit-tool-${idx}" type="text" placeholder="Tool/method? (e.g., Python, Excel)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 sm:col-span-2" />
+              </div>
+              <button type="button" onclick="applyFixIt(${idx})"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">
+                Splice into Rewrite &amp; Re-score
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Weak Phrases
+      const weakEl = document.getElementById('weakPhraseContainer');
+      weakEl.innerHTML = foundWeak.length === 0
+        ? `<div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">✓ Zero weak or passive phrases detected — great active writing!</div>`
+        : foundWeak.map(w => `
+            <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-200/80 text-xs space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold text-rose-700">Found: "${escapeHtml(w.phrase)}"</span>
+                <span class="px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200 font-semibold text-[11px]">Try: ${w.suggestions.slice(0, 3).map(escapeHtml).join(', ')}</span>
+              </div>
+              ${w.context ? `<p class="text-slate-600 italic truncate">"${escapeHtml(w.context)}"</p>` : ''}
+            </div>
+          `).join('');
+
+      // Original Viewer + Rule-Based Rewrite (don't overwrite user's edited draft if preserving)
+      if (!preserveRewrite) {
+        renderOriginalDocumentView(rawText, lines);
+        const rewriteResult = generateRewrittenDraft(rawText, lines, jobText);
+        document.getElementById('rewrittenTextarea').value = rewriteResult.text;
+        currentRewriteAnnotations = rewriteResult.annotations || [];
+        renderRewrittenHighlightView(rewriteResult.text);
+        setRewriteView('highlighted');
+        const inputNeededCount = (rewriteResult.annotations || []).filter(a => a.needsInput).length;
+        const pills = rewriteResult.changes.map(c => `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(c)}</span>`);
+        if (inputNeededCount > 0) {
+          pills.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Input needed: ${inputNeededCount} line${inputNeededCount === 1 ? '' : 's'}</span>`);
+        }
+        document.getElementById('rewriteChangeLog').innerHTML = pills.length
+          ? pills.join('')
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Cleanly formatted</span>';
+      } else {
+        renderRewrittenHighlightView(document.getElementById('rewrittenTextarea').value);
+      }
+
+      // Report Text
+      lastReportText = [
+        `GradScore Report (${currentRegion.toUpperCase()} • ${currentMode === 'cv' ? 'CV' : 'LinkedIn'})`,
+        `Score: ${totalScore}/100 — ${tierLabel}`,
+        '',
+        'Category Breakdown:',
+        ...categories.map(c => `- ${c.name}: ${c.score}/${c.max}`),
+        '',
+        `Metrics Found: ${uniqueMetricCount} (${densityLabel})`,
+        ...(atsItems.map(a => `${a.status === 'ok' ? '✓' : '▲'} ${a.title}: ${a.detail}`))
+      ].join('\n');
+    }
+
+    // Interactive Fix-It Handlers
+    function toggleFixItForm(idx) {
+      document.getElementById(`fixit-form-${idx}`).classList.toggle('hidden');
+    }
+
+    function applyFixIt(idx) {
+      const opp = currentUnquantifiedLines[idx];
+      if (!opp) return;
+      const num = document.getElementById(`fixit-num-${idx}`).value.trim();
+      const pct = document.getElementById(`fixit-pct-${idx}`).value.trim();
+      const tool = document.getElementById(`fixit-tool-${idx}`).value.trim();
+      const parts = [];
+      if (tool) parts.push(`using ${tool}`);
+      if (num) parts.push(`for ${num}`);
+      if (pct) parts.push(`achieving ${pct}`);
+      if (parts.length === 0) return showToast('Enter at least one real detail first.');
+
+      const addition = `, ${parts.join(' ')}`;
+      const textarea = document.getElementById('rewrittenTextarea');
+      let draft = textarea.value;
+      const targetCore = opp.text.replace(/\.$/, '');
+      if (draft.includes(targetCore)) {
+        draft = draft.replace(targetCore, `${targetCore}${addition}`);
+      } else {
+        draft = `${draft}\n• ${targetCore}${addition}.`;
+      }
+      textarea.value = draft;
+      rescoreRewrite();
+      showToast('Metric spliced into your rewrite & re-scored!');
+    }
+
+    function generateRewrittenDraft(rawText, lines, jobText) {
+      const metricTestRegex = /\d|%|£|\$|€|first[- ]class|distinction|a\*/i;
+      let upgradedVerbs = 0, standardizedHeadings = 0, removedPronouns = 0;
+      const headingMap = { 'my projects': 'PROJECTS', 'work history': 'EXPERIENCE', 'about me': 'SUMMARY', 'profile': 'SUMMARY', 'my skills': 'SKILLS' };
+      const verbReplacements = [
+        { re: /^(?:•|-|\*)?\s*responsible for\s+/i, rep: 'Spearheaded ' },
+        { re: /^(?:•|-|\*)?\s*helped with\s+/i, rep: 'Collaborated to execute ' },
+        { re: /^(?:•|-|\*)?\s*worked on\s+/i, rep: 'Developed ' },
+        { re: /^(?:•|-|\*)?\s*duties included\s+/i, rep: 'Delivered ' },
+        { re: /^(?:•|-|\*)?\s*assisted (?:in|with)\s+/i, rep: 'Streamlined ' }
+      ];
+      const out = [];
+      const annotations = [];
+      lines.forEach(rawLine => {
+        let line = rawLine.replace(/[ \t]{2,}/g, ' ').trim();
+        const lowerTrim = line.toLowerCase().replace(/:$/, '');
+        if (headingMap[lowerTrim]) {
+          line = headingMap[lowerTrim];
+          standardizedHeadings++;
+          out.push('', line);
+          annotations.push({ text: line, changed: true, tags: ['Heading standardized'], needsInput: false });
+          return;
+        }
+        if (/^[•\-*]/.test(line)) {
+          let content = line.replace(/^[•\-*]\s*/, '');
+          const tags = [];
+          let changed = false;
+          for (const vr of verbReplacements) {
+            if (vr.re.test(content)) {
+              content = content.replace(vr.re, vr.rep);
+              upgradedVerbs++;
+              changed = true;
+              tags.push('Verb upgraded');
+              break;
+            }
+          }
+          const before = content;
+          content = content.replace(/\b(I|my|me)\s+/gi, '');
+          if (content !== before) {
+            removedPronouns++;
+            changed = true;
+            tags.push('Pronoun removed');
+          }
+          content = content.charAt(0).toUpperCase() + content.slice(1);
+          const finalLine = `• ${content}`;
+          const needsInput = content.split(/\s+/).length >= 6 && !metricTestRegex.test(content);
+          out.push(finalLine);
+          annotations.push({ text: finalLine, changed, tags, needsInput });
+        } else {
+          out.push(line);
+          annotations.push({ text: line, changed: false, tags: [], needsInput: false });
+        }
+      });
+      const changes = [];
+      if (upgradedVerbs > 0) changes.push(`Upgraded ${upgradedVerbs} weak verb${upgradedVerbs === 1 ? '' : 's'}`);
+      if (standardizedHeadings > 0) changes.push(`Standardized ${standardizedHeadings} heading${standardizedHeadings === 1 ? '' : 's'}`);
+      if (removedPronouns > 0) changes.push(`Removed ${removedPronouns} pronoun${removedPronouns === 1 ? '' : 's'}`);
+      return { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), changes, annotations };
+    }
+
+    function setRewriteView(mode) {
+      const hView = document.getElementById('rewrittenHighlightedView');
+      const tView = document.getElementById('rewrittenTextarea');
+      const legend = document.getElementById('rewriteLegend');
+      const btnH = document.getElementById('btnRewHighlight');
+      const btnE = document.getElementById('btnRewEdit');
+      const activeCls = 'px-2.5 py-1 rounded-md text-[10px] font-semibold bg-white text-indigo-700 shadow-sm border border-indigo-200';
+      const idleCls = 'px-2.5 py-1 rounded-md text-[10px] font-semibold text-indigo-700/80 hover:bg-white/70 border border-transparent';
+
+      if (mode === 'highlighted') {
+        renderRewrittenHighlightView(tView.value);
+        hView.classList.remove('hidden');
+        legend.classList.remove('hidden');
+        tView.classList.add('hidden');
+        btnH.className = activeCls;
+        btnE.className = idleCls;
+      } else {
+        hView.classList.add('hidden');
+        legend.classList.add('hidden');
+        tView.classList.remove('hidden');
+        btnE.className = activeCls;
+        btnH.className = idleCls;
+      }
+    }
+
+    function renderRewrittenHighlightView(draftText) {
+      const container = document.getElementById('rewrittenHighlightedView');
+      if (!container) return;
+      const metricTestRegex = /\d|%|£|\$|€|first[- ]class|distinction|a\*/i;
+      const upgradedVerbRegex = /^(?:[•\-*]\s*)?(Spearheaded|Collaborated to execute|Developed|Delivered|Streamlined)\b/;
+      const metricValueRegex = /((?:[£$€]\s?\d[\d,.]*[kKmMbB]?|\b\d+(?:\.\d+)?%|\b\d[\d,.]*\+?\s*(?:users|students|members|teams|records|rows|workshops|events|customers|clients|projects|pull requests|prs|engineers|participants|faculties|sponsors|attendees|hours|hrs|mins|days|weeks|months|s)\b|\b\d+(?:\.\d+)?x\b|first[- ]class|distinction\*?))/gi;
+      const weakInlineRegex = /\b(responsible for|helped with|worked on|duties included|assisted (?:in|with)|tasked with)\b/gi;
+      const lines = (draftText || '').split(/\r?\n/);
+
+      container.innerHTML = lines.map(rawLine => {
+        const line = rawLine.trim();
+        if (!line) return '<div class="h-1"></div>';
+
+        const ann = currentRewriteAnnotations.find(a => a.text === line);
+        const isBullet = /^[•\-*]/.test(line);
+        const stripped = line.replace(/^[•\-*]\s*/, '');
+        const isHeader = line.length < 40 && /^[A-Z\s&/]+$/.test(line);
+        const hasWeak = weakInlineRegex.test(line);
+        weakInlineRegex.lastIndex = 0;
+
+        const changed = (ann ? ann.changed : false) || upgradedVerbRegex.test(line);
+        const needsInput = !metricTestRegex.test(stripped) && (hasWeak || (isBullet && stripped.split(/\s+/).length >= 6));
+        const tags = ann && ann.tags ? [...ann.tags] : [];
+        if (changed && tags.length === 0) tags.push('Improved');
+
+        let html = escapeHtml(line);
+        // Highlight upgraded opening verbs inline in green
+        html = html.replace(
+          /^(?:•\s*)?(Spearheaded|Collaborated to execute|Developed|Delivered|Streamlined)\b/,
+          (match, verb) => match.replace(verb, `<mark class="px-1 py-0.5 rounded font-bold bg-emerald-200/80 text-emerald-950">${verb}</mark>`)
+        );
+        // Highlight metrics inline in indigo/emerald
+        html = html.replace(
+          metricValueRegex,
+          '<mark class="px-1 py-0.5 rounded font-semibold bg-indigo-100 text-indigo-900">$1</mark>'
+        );
+        // Highlight remaining weak phrases inline in amber/rose
+        html = html.replace(
+          /\b(responsible for|helped with|worked on|duties included|assisted (?:in|with)|tasked with)\b/gi,
+          '<mark class="px-1 py-0.5 rounded font-bold bg-amber-200 text-amber-950">$1</mark>'
+        );
+
+        let rowClass = 'px-2.5 py-1.5 rounded-md text-slate-700';
+        if (isHeader) rowClass = 'px-2.5 py-1.5 rounded-md font-bold text-slate-900 border-b border-slate-200 mt-1.5';
+        if (changed) rowClass += ' bg-emerald-50/90 border-l-4 border-emerald-500 text-emerald-950';
+        if (needsInput) rowClass += changed ? ' ring-1 ring-amber-300' : ' bg-amber-50/80 border-l-4 border-amber-400 text-slate-800';
+
+        const badges = [];
+        tags.forEach(t => badges.push(`<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">${escapeHtml(t)}</span>`));
+        if (needsInput) badges.push(`<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Add metric</span>`);
+
+        return `<p class="${rowClass}">${html}${badges.join('')}</p>`;
+      }).join('');
+    }
+
+    function rescoreRewrite() {
+      const edited = document.getElementById('rewrittenTextarea').value.trim();
+      if (edited.length < 20) return showToast('Rewritten draft is too short.');
+      const before = initialScore !== null ? initialScore : currentScore;
+      currentExtractedText = edited;
+      analyzeDocument(edited, true);
+      const after = currentScore;
+      const diff = after - before;
+      const sign = diff >= 0 ? `+${diff}` : `${diff}`;
+      document.getElementById('scoreDeltaText').textContent = `${before}/100 → ${after}/100 (${sign} pts)`;
+      document.getElementById('scoreDeltaBadge').classList.remove('hidden');
+      document.getElementById('topDeltaText').textContent = `${before}/100 → ${after}/100 (${sign} pts)`;
+      document.getElementById('topDeltaBanner').classList.remove('hidden');
+      showToast(`Re-scored: ${before} → ${after} (${sign} pts)`);
+    }
+
+    // =========================================================
+    // REAL EXPORTS (PDF Print Template, .DOCX, .TXT)
+    // =========================================================
+    function exportFormattedPDF() {
+      const text = document.getElementById('rewrittenTextarea').value.trim();
+      if (!text) return showToast('Nothing to export yet.');
+      const lines = text.split(/\r?\n/);
+      const bodyHtml = lines.map(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return '<div style="height:6px"></div>';
+        if (trimmed.length < 40 && /^[A-Z\s&/]+$/.test(trimmed)) {
+          return `<h2 style="font-size:11pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-bottom:1.5px solid #1e293b;padding-bottom:2px;margin:12px 0 5px;color:#0f172a;">${escapeHtml(trimmed)}</h2>`;
+        }
+        if (/^[•\-*]/.test(trimmed)) {
+          return `<li style="margin:2px 0 2px 18px;font-size:9.8pt;line-height:1.42;color:#1e293b;">${escapeHtml(trimmed.replace(/^[•\-*]\s*/, ''))}</li>`;
+        }
+        return `<p style="margin:2px 0;font-size:10pt;line-height:1.4;color:#0f172a;">${escapeHtml(trimmed)}</p>`;
+      }).join('');
+
+      const win = window.open('', '_blank', 'width=850,height=900');
+      if (!win) return showToast('Allow pop-ups to open the print-to-PDF view.');
+      win.document.write(`<!DOCTYPE html><html><head><title>GradScore CV</title><style>body{font-family:Arial,Helvetica,sans-serif;max-width:740px;margin:28px auto;padding:0 24px;color:#0f172a;}ul{margin:0;padding:0;list-style:disc;}@media print{body{margin:0;padding:12mm 14mm;}}</style></head><body>${bodyHtml}<script>window.onload=function(){window.print();}<\/script></body></html>`);
+      win.document.close();
+    }
+
+    async function exportDocx() {
+      const text = document.getElementById('rewrittenTextarea').value.trim();
+      if (!text) return showToast('Nothing to export yet.');
+      const filename = currentMode === 'cv' ? 'gradscore-cv.docx' : 'gradscore-linkedin.docx';
+      try {
+        if (window.docx && window.docx.Document) {
+          const { Document, Packer, Paragraph, TextRun, HeadingLevel } = window.docx;
+          const children = text.split(/\r?\n/).map(line => {
+            const t = line.trim();
+            if (!t) return new Paragraph({ text: '' });
+            if (t.length < 40 && /^[A-Z\s&/]+$/.test(t)) {
+              return new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: t, bold: true })] });
+            }
+            if (/^[•\-*]/.test(t)) {
+              return new Paragraph({ bullet: { level: 0 }, children: [new TextRun({ text: t.replace(/^[•\-*]\s*/, '') })] });
+            }
+            return new Paragraph({ children: [new TextRun({ text: t })] });
+          });
+          const doc = new Document({ sections: [{ properties: {}, children }] });
+          const blob = await Packer.toBlob(doc);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+          showToast(`Downloaded ${filename}!`);
+          return;
+        }
+      } catch (e) { /* fallback below */ }
+      // Graceful Word-compatible .doc fallback
+      const htmlDoc = `<html><head><meta charset="utf-8"></head><body style="font-family:Arial,sans-serif;">${text.split(/\r?\n/).map(l => `<p>${escapeHtml(l)}</p>`).join('')}</body></html>`;
+      const blob = new Blob([htmlDoc], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename.replace('.docx', '.doc'); document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+      showToast('Downloaded Word-compatible document!');
+    }
+
+    function copyRewritten() {
+      const val = document.getElementById('rewrittenTextarea').value.trim();
+      if (!val) return showToast('Nothing to copy yet.');
+      copyTextToClipboard(val, 'Rewritten draft copied!');
+    }
+
+    function downloadRewritten() {
+      const val = document.getElementById('rewrittenTextarea').value.trim();
+      if (!val) return showToast('Nothing to download yet.');
+      const blob = new Blob([val], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'gradscore-rewritten.txt'; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+      showToast('Downloaded .txt file!');
+    }
+
+    // =========================================================
+    // SHAREABLE BEFORE/AFTER SCORE CARD MODAL
+    // =========================================================
+    function openShareModal() {
+      const before = initialScore !== null ? initialScore : currentScore;
+      const after = currentScore;
+      const diff = after - before;
+      const sign = diff >= 0 ? `+${diff}` : `${diff}`;
+      const label = currentMode === 'cv' ? (currentRegion === 'uk' ? 'CV' : 'Resume') : 'LinkedIn';
+      document.getElementById('shareDocLabel').textContent = label;
+      document.getElementById('shareBeforeScore').textContent = before;
+      document.getElementById('shareAfterScore').textContent = after;
+      document.getElementById('shareDeltaLabel').textContent = diff > 0 ? `${sign} points improvement!` : `Current score: ${after}/100`;
+      document.getElementById('shareSummaryText').textContent = `I just reviewed and improved my student ${label} using GradScore (free, 100% browser-based):\n\nBefore: ${before}/100 → After: ${after}/100 (${sign} pts)\n\nNo accounts, no paywalls, and your file never leaves your device.`;
+      const modal = document.getElementById('shareModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeShareModal() {
+      const modal = document.getElementById('shareModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyShareSummary() {
+      copyTextToClipboard(document.getElementById('shareSummaryText').textContent, 'Share summary copied to clipboard!');
+    }
+  </script>
+</body>
+</html>
