@@ -12,12 +12,14 @@ A **100% free, browser-based** CV and LinkedIn reviewer built specifically for s
 
 * **🔒 100% Local & Private:** All document parsing runs directly in your browser using `pdf.js` and `mammoth.js`. Your CV never leaves your device.
 * **📄 Original Format Viewer:** View your uploaded **PDF** (rendered page-by-page on `<canvas>` with zoom controls), **Word (`.docx`)**, or **`.txt`** right beside your rewritten draft.
+
 * **🎯 Student-First `/100` Rubric:**
   * **Impact & Action Verbs (30 pts)** — Strong verbs, quantified outcomes, weak phrase detector
   * **Structure & ATS Readability (20 pts)** — Standardised headings, word/page count sweet spot
   * **Projects, Societies & Volunteering (20 pts)** — Treats coursework, hackathons, and societies as real experience
   * **Skills & Keyword Match (15 pts)** — Role presets + live Job Description **Keyword Heatmap**
   * **Clarity & First Impression (15 pts)** — Contact links, GitHub/portfolio, LinkedIn URL
+
 * **📊 Metrics & Quantified Impact:** Automatically detects real metrics (filtering out phone numbers, emails, postcodes, and dates/years) and provides interactive **"+ Add Metric" Fix-It** prompts.
 * **✍️ Highlighted Rewrite & Live Re-scoring:** Clearly highlights automated improvements (green) and bullets needing your input (amber), then lets you re-score your edits live.
 * **📥 Real Exports:** Export your rewritten draft as a clean, ATS-friendly **PDF**, editable **Word (`.docx`)**, or **`.txt`**.
