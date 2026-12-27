@@ -1,3 +1,6 @@
+ <p align="center">
+       <img src="logo.png" alt="GradScore Logo" width="420" />
+     </p>
 # 🎓 GradScore — Free Student CV & LinkedIn Reviewer
 
 A **100% free, browser-based** CV and LinkedIn reviewer built specifically for students. Upload a `.pdf`, `.docx`, or `.txt` file to get an instant **score out of 100**, 📊 metrics analysis, 🔥 keyword heatmap, and an ✨ editable ATS-ready rewrite—with **zero paywalls, zero accounts, and zero server uploads**. 🔒
